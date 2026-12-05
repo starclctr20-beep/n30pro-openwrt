@@ -3,10 +3,11 @@
 ![Build](https://github.com/starclctr20-beep/n30pro-openwrt/actions/workflows/build.yml/badge.svg)
 
 用 GitHub Actions 为 **Netcore N30 Pro** 云编译 OpenWrt 固件，不需要本地 Linux 环境。
-产物包含 USB 3.0 存储、NTFS3 读写、SMB 共享和简体中文 LuCI，刷完即可当轻量 NAS 使用。
+基于 **OpenWrt 官方 main（内核 6.18.66）+ PR #24316 设备补丁**，产物包含 USB 3.0 存储、
+NTFS3 读写、SMB 共享、BitLocker 解锁和**内置简体中文 LuCI**，刷完即可当轻量 NAS 使用。
 
 > ⚠️ 本项目是**非官方构建**。OpenWrt 上游尚未合并 N30 Pro 支持（PR #24316 仍处于 open 状态），
-> 固件基于社区适配分支编译，刷机风险请自行评估。
+> 固件基于官方 main + 社区设备补丁编译，刷机风险请自行评估。
 
 ---
 
@@ -33,12 +34,13 @@
 - **USB 3.0**：`kmod-usb3`、`kmod-usb-storage`、`kmod-usb-storage-uas`
 - **文件系统**：NTFS3（内核态读写）、exFAT、VFAT/FAT32
 - **自动挂载**：`block-mount`
-- **网络共享**：`ksmbd`（SMB/CIFS）+ `luci-app-ksmbd` 图形配置
-- **Web 管理**：LuCI + 简体中文语言包
+- **网络共享**：`samba4`（SMB/CIFS）+ `luci-app-samba4`，也保留 `ksmbd` 可选
+- **BitLocker**：`kmod-dm`（含 dm-crypt）、`kmod-crypto-user`、`cryptsetup`
+- **Web 管理**：LuCI + **内置简体中文**（`CONFIG_LUCI_LANG_zh_Hans=y`）
 - **调试工具**：`usbutils`（`lsusb`）
 
-> 内核模块（kmod）与内核版本强绑定，官方 snapshot 的 kmods 与本地内核版本不一致，
-> 因此这些驱动**直接编进镜像**，刷完即可用，不需要额外安装。
+> 构建源为 `openwrt/openwrt` main（pin 在 `60c7bca`，内核 **6.18.66**），
+> 与官方 snapshot 内核一致，理论上可直接安装官方 kmod；关键驱动仍已编进镜像，开箱即用。
 
 ---
 
@@ -76,14 +78,19 @@ CONFIG_TARGET_MULTI_PROFILE=y
 CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_netcore_n30-pro=y
 CONFIG_PACKAGE_luci=y
 CONFIG_PACKAGE_luci-ssl=y
-CONFIG_PACKAGE_luci-i18n-base-zh-cn=y
+CONFIG_LUCI_LANG_zh_Hans=y
 CONFIG_PACKAGE_kmod-usb-storage=y
 CONFIG_PACKAGE_kmod-fs-ntfs3=y
-CONFIG_PACKAGE_ksmbd-server=y
-CONFIG_PACKAGE_luci-app-ksmbd=y
+CONFIG_PACKAGE_kmod-dm=y
+CONFIG_PACKAGE_kmod-crypto-user=y
+CONFIG_PACKAGE_cryptsetup=y
+CONFIG_PACKAGE_samba4-server=y
+CONFIG_PACKAGE_luci-app-samba4=y
 ```
 
 > `CONFIG_TARGET_MULTI_PROFILE=y` 必须保留，否则设备选择项不会出现在 Kconfig 里。
+> 中文必须用 `CONFIG_LUCI_LANG_zh_Hans=y`；单独写 `CONFIG_PACKAGE_luci-i18n-*-zh-cn`
+> 是无效的，这些是 hidden 包。
 
 ---
 
@@ -151,6 +158,15 @@ smb://192.168.2.1
 
 Mac 通过 SMB 访问，本机不需要安装任何 NTFS 驱动。
 
+### 3. BitLocker 加密盘（可选）
+
+```sh
+cryptsetup open --type bitlk /dev/sdaX bitlk
+mount -t ntfs3 /dev/mapper/bitlk /mnt/bitlk
+```
+
+需要密码或 48 位恢复密钥；纯 TPM 自动解锁的 BitLocker 通常无法在 Linux 上解锁。
+
 ---
 
 ## 已知限制
@@ -159,6 +175,8 @@ Mac 通过 SMB 访问，本机不需要安装任何 NTFS 驱动。
 - **快照版本**：版本号为 `SNAPSHOT`，软件包跟随构建时的 feeds，不保证长期可复现。
 - **开源无线驱动**：使用 `mt76`，部分场景吞吐/兼容性可能不如厂商闭源驱动。
 - **跨型号刷机有风险**：刷错固件可能需要 UART + `mtk_uartboot` 救砖，请先备份。
+- **BitLocker**：依赖 `cryptsetup --type bitlk`，需要密码/恢复密钥，TPM-only 场景可能失败。
+- **补丁来源**：设备补丁来自 PR #24316（尚未合并），应用时使用 `patch --fuzz=3`。
 - 仅提供 **arm64（aarch64）** 镜像。
 
 ---
@@ -167,7 +185,8 @@ Mac 通过 SMB 访问，本机不需要安装任何 NTFS 驱动。
 
 - [OpenWrt](https://openwrt.org/) 项目
 - [bfdeh/openwrt](https://github.com/bfdeh/openwrt) 的 N30 Pro 适配（PR #24316）
-- [ksmbd](https://github.com/cifsd-team/ksmbd) 与 LuCI 社区
+- [cryptsetup](https://gitlab.com/cryptsetup/cryptsetup)（BitLocker 支持）
+- [Samba](https://www.samba.org/)、[ksmbd](https://github.com/cifsd-team/ksmbd) 与 LuCI 社区
 
 ---
 
