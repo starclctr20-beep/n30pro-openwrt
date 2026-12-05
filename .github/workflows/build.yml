@@ -36,7 +36,15 @@ jobs:
       - name: Apply N30 Pro support patch
         run: |
           cd openwrt
-          git apply -v ../self/patches/n30pro.patch
+          patch -p1 --forward --fuzz=3 < ../self/patches/n30pro.patch
+          if find . -name '*.rej' | grep -q .; then
+            echo "ERROR: patch left rejects"
+            find . -name '*.rej' -print
+            exit 1
+          fi
+          find . -name '*.orig' -delete
+          grep -q 'define Device/netcore_n30-pro' target/linux/mediatek/image/filogic.mk
+          grep -q 'netcore,n30-pro' package/boot/uboot-tools/uboot-envtools/files/mediatek_filogic
 
       - name: Install build dependencies
         run: |
