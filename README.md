@@ -1,6 +1,6 @@
 # 用 GitHub Actions 编译 Netcore N30 Pro 的 OpenWrt
 
-全程网页操作，不需要本地 Linux，也不需要把 GitHub 密码给任何人。
+
 
 ## 步骤
 
