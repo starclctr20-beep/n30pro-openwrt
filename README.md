@@ -129,6 +129,42 @@ mount -t ntfs3 /dev/mapper/bitlk /mnt/bitlk
 
 脚本会让你输路由器密码和各块 BitLocker 盘的密码，密钥用 AES-256-CBC 加密后放在 `/etc/bitlk/keys/`。不过 master key 也在同一台路由器上，所以这只是防止别人随手翻到，真拿到 root 或拆走闪存还是能解。**盘会随身带的话，建议还是手动输。**
 
+SMB 访问默认需要账号，不再允许访客。脚本会沿用 `bitlk` 共享里配置的 `users`；如果没配就默认 `nas`。
+
+### 多盘同时使用（未实测）
+
+这台机器只有一个 USB 3.0 口，我平时也只在 Mac 上用一块盘，所以**“同时插两块 BitLocker 盘”的情况没有实际测试过**。代码是按下面的逻辑写的，供有需要的人参考：
+
+- 第一块盘：挂载到 `/mnt/bitlk`，共享名 `bitlk`
+- 第二块及以后：挂载到 `/mnt/bitlk-<UUID前8位>`，并自动创建共享 `bitlk-<前8位>`
+- 拔掉某块盘：只卸载/关闭它自己的 mapper，并删除它对应的动态共享，不会影响其他盘
+
+没有验证过的点：
+
+- 两块盘同时挂载和读写
+- 动态生成的 Samba 共享在 macOS Finder 里的实际表现
+- 多块盘拔插顺序、异常断电后的残留
+
+如果要测，插好后看：
+
+```sh
+mount | grep bitlk
+uci show samba4
+ls -l /mnt
+```
+
+正常应该是一个 `/mnt/bitlk` 加若干个 `/mnt/bitlk-xxxxxxxx`，每个目录对应一块盘。
+
+异常断电有可能留下指向不存在路径的共享，手动清掉即可：
+
+```sh
+uci delete samba4.bitlk_xxxxxxxx
+uci commit samba4
+/etc/init.d/samba4 restart
+```
+
+单盘场景是实际验证过的：自动解锁、exFAT/FAT32 挂载、SMB 账号读写、拔插都正常。
+
 ## 踩过的坑
 
 - **内核版本对不上**：之前用社区分支编出来是 6.18.44，官方 snapshot 已经 6.18.66，kmod 装不上。现在改成官方 main 加设备补丁，版本就对上了。
