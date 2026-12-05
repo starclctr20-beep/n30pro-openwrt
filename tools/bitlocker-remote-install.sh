@@ -105,7 +105,13 @@ cryptsetup open --type bitlk --key-file "$tmp" "$DEVNAME" "$name" || { rm -f "$t
 rm -f "$tmp"
 mp="/mnt/bitlk/$uuid"
 mkdir -p "$mp"
-mount -t ntfs3 -o rw,uid=0,gid=0,umask=000,iocharset=utf8 "/dev/mapper/$name" "$mp"
+for spec in "ntfs3:rw,uid=0,gid=0,umask=000,iocharset=utf8" \
+            "exfat:rw,uid=0,gid=0,umask=000" \
+            "vfat:rw,uid=0,gid=0,umask=000,iocharset=utf8"; do
+  t=${spec%%:*}
+  o=${spec#*:}
+  mount -t "$t" -o "$o" "/dev/mapper/$name" "$mp" && break
+done
 HOTPLUG
 chmod 755 /etc/hotplug.d/block/30-bitlk
 
