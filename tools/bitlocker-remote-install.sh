@@ -128,8 +128,9 @@ fi
 cryptsetup open --type bitlk --key-file "$tmp" "$DEVNAME" "$name" || { rm -f "$tmp"; exit 0; }
 rm -f "$tmp"
 
+short=$(printf '%s' "$uuid" | cut -c1-8)
 if grep -q " /mnt/bitlk " /proc/mounts; then
-  mp="/mnt/bitlk/$uuid"
+  mp="/mnt/bitlk-$short"
 else
   mp="/mnt/bitlk"
 fi
@@ -141,22 +142,46 @@ for spec in "ntfs3:rw,uid=0,gid=0,umask=000,iocharset=utf8" \
   o=${spec#*:}
   mount -t "$t" -o "$o" "/dev/mapper/$name" "$mp" 2>/dev/null && break
 done
+
+# extra drives get their own share, never nested inside the first drive
+if [ "$mp" != "/mnt/bitlk" ] && [ -f /etc/config/samba4 ] && command -v uci >/dev/null 2>&1; then
+  sec="bitlk_$short"
+  users=$(uci -q get samba4.bitlk.users 2>/dev/null)
+  [ -n "$users" ] || users="nas"
+  uci set "samba4.$sec=sambashare"
+  uci set "samba4.$sec.name=bitlk-$short"
+  uci set "samba4.$sec.path=$mp"
+  uci set "samba4.$sec.read_only=no"
+  uci set "samba4.$sec.guest_ok=no"
+  uci set "samba4.$sec.users=$users"
+  uci set "samba4.$sec.force_root=1"
+  uci set "samba4.$sec.browseable=yes"
+  uci set "samba4.$sec.create_mask=0666"
+  uci set "samba4.$sec.dir_mask=0777"
+  uci commit samba4
+  /etc/init.d/samba4 reload 2>/dev/null || /etc/init.d/samba4 restart 2>/dev/null || true
+fi
 HOTPLUG
 chmod 755 /etc/hotplug.d/block/30-bitlk
 
 cat > /etc/hotplug.d/block/31-bitlk-remove <<'HOTPLUG'
 #!/bin/sh
 [ "$ACTION" = "remove" ] || exit 0
-for d in /mnt/bitlk/*; do
-  [ -d "$d" ] || continue
-  grep -q " $d " /proc/mounts || continue
-  umount "$d" 2>/dev/null || true
-done
-umount -l /mnt/bitlk 2>/dev/null || true
 for m in /dev/mapper/bitlk_*; do
   [ -e "$m" ] || continue
-  cryptsetup close --deferred "${m##*/}" 2>/dev/null || cryptsetup close "${m##*/}" 2>/dev/null
+  n=${m##*/}
+  short=${n#bitlk_}
+  short=$(printf '%s' "$short" | cut -c1-8)
+  for d in "/mnt/bitlk-$short" /mnt/bitlk; do
+    grep -q " $d " /proc/mounts && umount -l "$d" 2>/dev/null || true
+  done
+  uci -q delete "samba4.bitlk_$short" 2>/dev/null || true
+  cryptsetup close --deferred "$n" 2>/dev/null || cryptsetup close "$n" 2>/dev/null
 done
+if [ -f /etc/config/samba4 ] && command -v uci >/dev/null 2>&1; then
+  uci commit samba4 2>/dev/null || true
+  /etc/init.d/samba4 reload 2>/dev/null || true
+fi
 HOTPLUG
 chmod 755 /etc/hotplug.d/block/31-bitlk-remove
 
