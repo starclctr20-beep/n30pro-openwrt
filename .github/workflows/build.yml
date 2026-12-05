@@ -6,6 +6,7 @@ on:
     branches: [ main ]
     paths:
       - '.github/workflows/build.yml'
+      - 'patches/**'
 
 jobs:
   build:
@@ -19,13 +20,23 @@ jobs:
           sudo apt-get clean
           df -h /
 
-      - name: Checkout OpenWrt (N30 Pro branch)
+      - name: Checkout this repo (for patches)
         uses: actions/checkout@v4
         with:
-          repository: bfdeh/openwrt
-          ref: N30PRO-dev
+          path: self
+
+      - name: Checkout OpenWrt main
+        uses: actions/checkout@v4
+        with:
+          repository: openwrt/openwrt
+          ref: 60c7bca644dd0c7b74f3667f628f5598ee99c617
           path: openwrt
           fetch-depth: 1
+
+      - name: Apply N30 Pro support patch
+        run: |
+          cd openwrt
+          git apply -v ../self/patches/n30pro.patch
 
       - name: Install build dependencies
         run: |
@@ -46,8 +57,7 @@ jobs:
           CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_netcore_n30-pro=y
           CONFIG_PACKAGE_luci=y
           CONFIG_PACKAGE_luci-ssl=y
-          CONFIG_PACKAGE_luci-i18n-base-zh-cn=y
-          CONFIG_PACKAGE_luci-i18n-firewall-zh-cn=y
+          CONFIG_LUCI_LANG_zh_Hans=y
           CONFIG_PACKAGE_kmod-usb-storage=y
           CONFIG_PACKAGE_kmod-usb-storage-uas=y
           CONFIG_PACKAGE_kmod-fs-ntfs3=y
@@ -58,12 +68,19 @@ jobs:
           CONFIG_PACKAGE_ksmbd-server=y
           CONFIG_PACKAGE_ksmbd-utils=y
           CONFIG_PACKAGE_luci-app-ksmbd=y
+          CONFIG_PACKAGE_samba4-server=y
+          CONFIG_PACKAGE_luci-app-samba4=y
+          CONFIG_PACKAGE_kmod-dm=y
+          CONFIG_PACKAGE_kmod-crypto-user=y
+          CONFIG_PACKAGE_cryptsetup=y
           CFG
           make defconfig
-          echo "--- selected device ---"
-          grep -i 'n30' .config || true
+          echo "--- selection check ---"
+          grep -E 'CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_netcore_n30-pro|CONFIG_LUCI_LANG_zh_Hans' .config || true
           grep -q 'CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_netcore_n30-pro=y' .config \
-            || { echo "ERROR: N30 Pro device not selected"; exit 1; }
+            || { echo "ERROR: device not selected"; exit 1; }
+          grep -q 'CONFIG_LUCI_LANG_zh_Hans=y' .config \
+            || { echo "ERROR: Chinese language not selected"; exit 1; }
 
       - name: Download sources
         working-directory: openwrt
