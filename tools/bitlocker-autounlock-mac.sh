@@ -18,5 +18,5 @@ trap 'rm -f "$TMP"' EXIT
 echo "下载安装脚本…"
 curl -fsSL "$URL" -o "$TMP"
 
-echo "连接 root@$HOST（接下来输入路由器密码）"
-ssh -t "root@$HOST" 'sh -s' < "$TMP"
+echo "连接 root@${HOST}（接下来输入路由器密码）"
+ssh -t "root@${HOST}" 'sh -s' < "$TMP"

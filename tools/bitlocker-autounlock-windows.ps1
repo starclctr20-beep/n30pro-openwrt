@@ -31,8 +31,8 @@ $tmp = Join-Path $env:TEMP ("bitlk-{0}.sh" -f ([guid]::NewGuid().ToString('N')))
 try {
     Write-Host "下载安装脚本…"
     Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $tmp
-    Write-Host "连接 root@$Router（接下来输入路由器密码）"
-    cmd.exe /c "type `"$tmp`" | ssh -t root@$Router sh -s"
+    Write-Host "连接 root@${Router}（接下来输入路由器密码）"
+    cmd.exe /c "type `"$tmp`" | ssh -t root@${Router} sh -s"
 }
 finally {
     Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
