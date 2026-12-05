@@ -37,6 +37,7 @@ jobs:
         run: |
           cd openwrt
           patch -p1 --forward --fuzz=3 < ../self/patches/n30pro.patch
+          patch -p1 --forward --fuzz=3 < ../self/patches/dm-zero.patch
           if find . -name '*.rej' | grep -q .; then
             echo "ERROR: patch left rejects"
             find . -name '*.rej' -print
@@ -45,6 +46,7 @@ jobs:
           find . -name '*.orig' -delete
           grep -q 'define Device/netcore_n30-pro' target/linux/mediatek/image/filogic.mk
           grep -q 'netcore,n30-pro' package/boot/uboot-tools/uboot-envtools/files/mediatek_filogic
+          grep -q 'dm-zero.ko' package/kernel/linux/modules/block.mk
 
       - name: Install build dependencies
         run: |
@@ -108,5 +110,6 @@ jobs:
             openwrt/bin/targets/mediatek/filogic/*.fip
             openwrt/bin/targets/mediatek/filogic/profiles.json
             openwrt/bin/targets/mediatek/filogic/sha256sums
+            openwrt/bin/targets/mediatek/filogic/packages/*.apk
           if-no-files-found: error
           retention-days: 30

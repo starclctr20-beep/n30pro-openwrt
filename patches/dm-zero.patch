@@ -1,0 +1,24 @@
+--- a/package/kernel/linux/modules/block.mk
++++ b/package/kernel/linux/modules/block.mk
+@@ -226,7 +226,7 @@
+ 	CONFIG_DM_DELAY=n \
+ 	CONFIG_DM_LOG_WRITES=n \
+ 	CONFIG_DM_MULTIPATH=n \
+-	CONFIG_DM_ZERO=n \
++	CONFIG_DM_ZERO=m \
+ 	CONFIG_DM_SNAPSHOT=n \
+ 	CONFIG_DM_LOG_USERSPACE=n \
+ 	CONFIG_MD=y \
+@@ -236,10 +236,11 @@
+   FILES:= \
+     $(LINUX_DIR)/drivers/md/dm-mod.ko \
+     $(LINUX_DIR)/drivers/md/dm-crypt.ko \
++    $(LINUX_DIR)/drivers/md/dm-zero.ko \
+     $(LINUX_DIR)/drivers/md/dm-log.ko \
+     $(LINUX_DIR)/drivers/md/dm-mirror.ko \
+     $(LINUX_DIR)/drivers/md/dm-region-hash.ko
+-  AUTOLOAD:=$(call AutoLoad,30,dm-mod dm-log dm-region-hash dm-mirror dm-crypt,1)
++  AUTOLOAD:=$(call AutoLoad,30,dm-mod dm-log dm-region-hash dm-mirror dm-crypt dm-zero,1)
+ endef
+ 
+ define KernelPackage/dm/description
