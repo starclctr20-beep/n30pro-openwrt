@@ -32,7 +32,7 @@ try {
     Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $tmp
 
     Write-Host "上传到路由器（先输一次路由器密码）…"
-    & scp -q $tmp "root@${Router}:/tmp/bitlk-install.sh"
+    & scp -O -q $tmp "root@${Router}:/tmp/bitlk-install.sh"
 
     Write-Host "开始配置（再输一次路由器密码，然后按提示输入 BitLocker 密码）…"
     & ssh -t "root@${Router}" "sh /tmp/bitlk-install.sh; rm -f /tmp/bitlk-install.sh"

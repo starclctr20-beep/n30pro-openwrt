@@ -20,7 +20,7 @@ echo "下载安装脚本…"
 curl -fsSL "$URL" -o "$TMP"
 
 echo "上传到路由器（先输一次路由器密码）…"
-scp -q "$TMP" "root@${HOST}:/tmp/bitlk-install.sh"
+scp -O -q "$TMP" "root@${HOST}:/tmp/bitlk-install.sh"
 
 echo "开始配置（再输一次路由器密码，然后按提示输入 BitLocker 密码）…"
 ssh -t "root@${HOST}" 'sh /tmp/bitlk-install.sh; rm -f /tmp/bitlk-install.sh' < /dev/tty
