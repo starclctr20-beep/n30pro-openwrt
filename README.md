@@ -169,6 +169,51 @@ mount -t ntfs3 /dev/mapper/bitlk /mnt/bitlk
 
 ---
 
+## BitLocker 自动解锁（可选）
+
+如果不想每次插盘都手动输密码，可以用 `tools/` 里的脚本配置自动解锁。
+
+**前提**：固件包含 `cryptsetup` 和 `dm-zero`（本仓库 2026-12-05 之后的构建已包含）。
+
+### macOS
+
+```bash
+bash tools/bitlocker-autounlock-mac.sh
+# 或直接指定地址
+bash tools/bitlocker-autounlock-mac.sh 192.168.2.1
+```
+
+### Windows（PowerShell）
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\tools\bitlocker-autounlock-windows.ps1
+```
+
+### 流程
+
+1. 自动检测默认网关作为 OpenWrt 地址，也可以手动输入；
+2. 提示输入**路由器 root 密码**（ssh 交互输入，不落盘）；
+3. 脚本在路由器上检测所有 BitLocker 分区，逐个提示输入 **BitLocker 密码**（最多试 3 次）；
+4. 密码验证通过后加密保存到 `/etc/bitlk/keys/<UUID>.enc`；
+5. 安装 hotplug 脚本：插盘自动 `cryptsetup open` + 挂载到 `/mnt/bitlk/<UUID>`；
+6. 可选添加 SMB 共享 `bitlk`（指向 `/mnt/bitlk`）。
+
+### 安全说明
+
+- 密钥使用 **AES-256-CBC** 加密，master key 在 `/etc/bitlk/master.key`（权限 600）；
+- 但 master key 也在同一台路由器上，所以这属于**混淆**，不能防住拿到 root 或拆走闪存的人；
+- 真正安全的做法仍然是每次手动输入密码；
+- 如果盘会随身携带，不建议启用自动解锁。
+
+### 手动卸载
+
+```sh
+umount /mnt/bitlk/<UUID>
+cryptsetup close bitlk_<UUID>
+```
+
+---
+
 ## 已知限制
 
 - **非官方支持**：上游 PR 未合并，固件基于社区分支，功能与稳定性以实际测试为准。

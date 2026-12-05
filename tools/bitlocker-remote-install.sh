@@ -1,0 +1,136 @@
+#!/bin/sh
+# Runs ON the OpenWrt router (piped over ssh). Prompts for BitLocker passwords
+# via /dev/tty and installs hotplug auto-unlock.
+set -eu
+
+[ "$(id -u)" = 0 ] || { echo "must run as root" >&2; exit 1; }
+command -v cryptsetup >/dev/null 2>&1 || {
+  echo "ERROR: cryptsetup not found. Flash a firmware built with cryptsetup." >&2
+  exit 1
+}
+command -v block >/dev/null 2>&1 || { echo "ERROR: block-mount not installed" >&2; exit 1; }
+
+BASE=/etc/bitlk
+mkdir -p "$BASE/keys" /etc/hotplug.d/block
+chmod 700 "$BASE" "$BASE/keys"
+
+# master key used to encrypt stored BitLocker keys
+if [ ! -f "$BASE/master.key" ]; then
+  umask 077
+  if command -v openssl >/dev/null 2>&1; then
+    openssl rand -hex 32 > "$BASE/master.key"
+  else
+    head -c 32 /dev/urandom | hexdump -ve '1/1 "%02x"' > "$BASE/master.key"
+  fi
+fi
+chmod 600 "$BASE/master.key"
+
+modprobe dm-zero 2>/dev/null || true
+dmzero_ok=0
+dmsetup targets 2>/dev/null | grep -q '^zero ' && dmzero_ok=1
+[ "$dmzero_ok" = 1 ] || echo "WARNING: dm-zero module not available; unlocking will fail until it is installed."
+
+printf 'Add SMB share for /mnt/bitlk? [y/N]: ' > /dev/tty
+read -r ans < /dev/tty || ans=n
+
+found=0
+block info 2>/dev/null | grep 'TYPE="BitLocker"' | while IFS= read -r line; do
+  dev=${line%%:*}
+  uuid=$(printf '%s' "$line" | sed -n 's/.*UUID="\([^"]*\)".*/\1/p')
+  label=$(printf '%s' "$line" | sed -n 's/.*LABEL="\([^"]*\)".*/\1/p')
+  [ -n "$uuid" ] || continue
+  key="$BASE/keys/$uuid.enc"
+  if [ -f "$key" ]; then
+    printf 'Key exists for %s (%s). Overwrite? [y/N]: ' "$dev" "$label" > /dev/tty
+    read -r ow < /dev/tty || ow=n
+    case "$ow" in y|Y) ;; *) continue ;; esac
+  fi
+
+  i=0
+  while [ "$i" -lt 3 ]; do
+    i=$((i+1))
+    printf 'BitLocker password for %s (%s): ' "$dev" "$label" > /dev/tty
+    stty -echo < /dev/tty 2>/dev/null || true
+    IFS= read -r pass < /dev/tty || pass=
+    stty echo < /dev/tty 2>/dev/null || true
+    printf '\n' > /dev/tty
+    tmp=$(mktemp)
+    printf '%s' "$pass" > "$tmp"
+    if cryptsetup open --type bitlk --test-passphrase --key-file "$tmp" "$dev" >/dev/null 2>&1; then
+      if command -v openssl >/dev/null 2>&1; then
+        openssl enc -aes-256-cbc -pbkdf2 -salt -in "$tmp" -out "$key" -pass "file:$BASE/master.key" 2>/dev/null
+      else
+        cp "$tmp" "$key"
+      fi
+      chmod 600 "$key"
+      rm -f "$tmp"; pass=
+      echo "  OK: stored key for $uuid"
+      break
+    fi
+    rm -f "$tmp"; pass=
+    echo "  password rejected ($i/3)" > /dev/tty
+  done
+done
+
+cat > /etc/hotplug.d/block/30-bitlk <<'HOTPLUG'
+#!/bin/sh
+[ "$ACTION" = "add" ] || exit 0
+[ "$DEVTYPE" = "partition" ] || exit 0
+info=$(block info "$DEVNAME" 2>/dev/null) || exit 0
+case "$info" in *'TYPE="BitLocker"'*) ;; *) exit 0 ;; esac
+uuid=$(printf '%s' "$info" | sed -n 's/.*UUID="\([^"]*\)".*/\1/p')
+[ -n "$uuid" ] || exit 0
+key="/etc/bitlk/keys/$uuid.enc"
+[ -f "$key" ] || exit 0
+name="bitlk_$(printf '%s' "$uuid" | tr -d '-')"
+cryptsetup status "$name" >/dev/null 2>&1 && exit 0
+modprobe dm-zero 2>/dev/null || true
+tmp=$(mktemp)
+if [ -f /etc/bitlk/master.key ] && command -v openssl >/dev/null 2>&1; then
+  openssl enc -d -aes-256-cbc -pbkdf2 -in "$key" -out "$tmp" -pass file:/etc/bitlk/master.key 2>/dev/null || { rm -f "$tmp"; exit 0; }
+else
+  cp "$key" "$tmp"
+fi
+cryptsetup open --type bitlk --key-file "$tmp" "$DEVNAME" "$name" || { rm -f "$tmp"; exit 0; }
+rm -f "$tmp"
+mp="/mnt/bitlk/$uuid"
+mkdir -p "$mp"
+mount -t ntfs3 -o rw,uid=0,gid=0,umask=000,iocharset=utf8 "/dev/mapper/$name" "$mp"
+HOTPLUG
+chmod 755 /etc/hotplug.d/block/30-bitlk
+
+cat > /etc/hotplug.d/block/31-bitlk-remove <<'HOTPLUG'
+#!/bin/sh
+[ "$ACTION" = "remove" ] || exit 0
+for d in /mnt/bitlk/*; do
+  [ -d "$d" ] || continue
+  mountpoint -q "$d" && umount "$d" 2>/dev/null
+done
+for m in /dev/mapper/bitlk_*; do
+  [ -e "$m" ] || continue
+  cryptsetup close "${m##*/}" 2>/dev/null
+done
+HOTPLUG
+chmod 755 /etc/hotplug.d/block/31-bitlk-remove
+
+case "$ans" in
+  y|Y)
+    uci -q delete samba4.bitlk 2>/dev/null || true
+    uci set samba4.bitlk=sambashare
+    uci set samba4.bitlk.name='bitlk'
+    uci set samba4.bitlk.path='/mnt/bitlk'
+    uci set samba4.bitlk.read_only='no'
+    uci set samba4.bitlk.guest_ok='yes'
+    uci set samba4.bitlk.browseable='yes'
+    uci set samba4.bitlk.force_root='1'
+    uci set samba4.bitlk.create_mask='0666'
+    uci set samba4.bitlk.dir_mask='0777'
+    uci commit samba4
+    /etc/init.d/samba4 restart 2>/dev/null || true
+    echo "SMB share 'bitlk' -> /mnt/bitlk added"
+    ;;
+esac
+
+echo
+echo "Done. Keys are stored encrypted under $BASE/keys (AES-256-CBC, master key $BASE/master.key)."
+echo "Note: the master key is stored on this router, so this is obfuscation, not protection against root/flash access."
