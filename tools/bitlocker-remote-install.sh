@@ -124,12 +124,13 @@ cat > /etc/hotplug.d/block/31-bitlk-remove <<'HOTPLUG'
 [ "$ACTION" = "remove" ] || exit 0
 for d in /mnt/bitlk/*; do
   [ -d "$d" ] || continue
+  grep -q " $d " /proc/mounts || continue
   umount "$d" 2>/dev/null || true
 done
-umount /mnt/bitlk 2>/dev/null || true
+umount -l /mnt/bitlk 2>/dev/null || true
 for m in /dev/mapper/bitlk_*; do
   [ -e "$m" ] || continue
-  cryptsetup close "${m##*/}" 2>/dev/null
+  cryptsetup close --deferred "${m##*/}" 2>/dev/null || cryptsetup close "${m##*/}" 2>/dev/null
 done
 HOTPLUG
 chmod 755 /etc/hotplug.d/block/31-bitlk-remove
