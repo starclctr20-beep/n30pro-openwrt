@@ -110,7 +110,7 @@ for spec in "ntfs3:rw,uid=0,gid=0,umask=000,iocharset=utf8" \
             "vfat:rw,uid=0,gid=0,umask=000,iocharset=utf8"; do
   t=${spec%%:*}
   o=${spec#*:}
-  mount -t "$t" -o "$o" "/dev/mapper/$name" "$mp" && break
+  mount -t "$t" -o "$o" "/dev/mapper/$name" "$mp" 2>/dev/null && break
 done
 HOTPLUG
 chmod 755 /etc/hotplug.d/block/30-bitlk
@@ -120,7 +120,7 @@ cat > /etc/hotplug.d/block/31-bitlk-remove <<'HOTPLUG'
 [ "$ACTION" = "remove" ] || exit 0
 for d in /mnt/bitlk/*; do
   [ -d "$d" ] || continue
-  mountpoint -q "$d" && umount "$d" 2>/dev/null
+  umount "$d" 2>/dev/null || true
 done
 for m in /dev/mapper/bitlk_*; do
   [ -e "$m" ] || continue
