@@ -90,19 +90,44 @@ info=$(block info "$DEVNAME" 2>/dev/null) || exit 0
 case "$info" in *'TYPE="BitLocker"'*) ;; *) exit 0 ;; esac
 uuid=$(printf '%s' "$info" | sed -n 's/.*UUID="\([^"]*\)".*/\1/p')
 [ -n "$uuid" ] || exit 0
+decrypt_key() {
+  if [ -f /etc/bitlk/master.key ] && command -v openssl >/dev/null 2>&1; then
+    openssl enc -d -aes-256-cbc -pbkdf2 -in "$1" -out "$2" -pass file:/etc/bitlk/master.key 2>/dev/null
+  else
+    cp "$1" "$2"
+  fi
+}
+
+# clean up mappings whose backing device disappeared
+for m in /dev/mapper/bitlk_*; do
+  [ -e "$m" ] || continue
+  src=$(cryptsetup status "${m##*/}" 2>/dev/null | sed -n 's/^ *device: *//p')
+  [ -b "$src" ] || { cryptsetup close --deferred "${m##*/}" 2>/dev/null || dmsetup remove -f "${m##*/}" 2>/dev/null; }
+done
+
 key="/etc/bitlk/keys/$uuid.enc"
-[ -f "$key" ] || exit 0
 name="bitlk_$(printf '%s' "$uuid" | tr -d '-')"
 cryptsetup status "$name" >/dev/null 2>&1 && exit 0
 modprobe dm-zero 2>/dev/null || true
 tmp=$(mktemp)
-if [ -f /etc/bitlk/master.key ] && command -v openssl >/dev/null 2>&1; then
-  openssl enc -d -aes-256-cbc -pbkdf2 -in "$key" -out "$tmp" -pass file:/etc/bitlk/master.key 2>/dev/null || { rm -f "$tmp"; exit 0; }
+if [ -f "$key" ]; then
+  decrypt_key "$key" "$tmp" || { rm -f "$tmp"; exit 0; }
 else
-  cp "$key" "$tmp"
+  matched=0
+  for k in /etc/bitlk/keys/*.enc; do
+    [ -f "$k" ] || continue
+    decrypt_key "$k" "$tmp" || continue
+    if cryptsetup open --type bitlk --test-passphrase --key-file "$tmp" "$DEVNAME" >/dev/null 2>&1; then
+      cp "$k" "$key"
+      matched=1
+      break
+    fi
+  done
+  [ "$matched" = 1 ] || { rm -f "$tmp"; exit 0; }
 fi
 cryptsetup open --type bitlk --key-file "$tmp" "$DEVNAME" "$name" || { rm -f "$tmp"; exit 0; }
 rm -f "$tmp"
+
 if grep -q " /mnt/bitlk " /proc/mounts; then
   mp="/mnt/bitlk/$uuid"
 else
