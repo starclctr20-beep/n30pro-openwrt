@@ -103,7 +103,11 @@ else
 fi
 cryptsetup open --type bitlk --key-file "$tmp" "$DEVNAME" "$name" || { rm -f "$tmp"; exit 0; }
 rm -f "$tmp"
-mp="/mnt/bitlk/$uuid"
+if grep -q " /mnt/bitlk " /proc/mounts; then
+  mp="/mnt/bitlk/$uuid"
+else
+  mp="/mnt/bitlk"
+fi
 mkdir -p "$mp"
 for spec in "ntfs3:rw,uid=0,gid=0,umask=000,iocharset=utf8" \
             "exfat:rw,uid=0,gid=0,umask=000" \
@@ -122,6 +126,7 @@ for d in /mnt/bitlk/*; do
   [ -d "$d" ] || continue
   umount "$d" 2>/dev/null || true
 done
+umount /mnt/bitlk 2>/dev/null || true
 for m in /dev/mapper/bitlk_*; do
   [ -e "$m" ] || continue
   cryptsetup close "${m##*/}" 2>/dev/null
