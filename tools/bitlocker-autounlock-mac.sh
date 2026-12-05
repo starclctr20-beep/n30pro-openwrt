@@ -8,7 +8,7 @@ HOST="${1:-}"
 if [ -z "$HOST" ]; then
   DEF="$(route -n get default 2>/dev/null | awk '/gateway:/{print $2; exit}' || true)"
   printf 'OpenWrt 地址 [%s]: ' "${DEF:-192.168.2.1}"
-  read -r HOST
+  read -r HOST < /dev/tty
   HOST="${HOST:-${DEF:-192.168.2.1}}"
 fi
 
@@ -23,4 +23,4 @@ echo "上传到路由器（先输一次路由器密码）…"
 scp -q "$TMP" "root@${HOST}:/tmp/bitlk-install.sh"
 
 echo "开始配置（再输一次路由器密码，然后按提示输入 BitLocker 密码）…"
-ssh -t "root@${HOST}" 'sh /tmp/bitlk-install.sh; rm -f /tmp/bitlk-install.sh'
+ssh -t "root@${HOST}" 'sh /tmp/bitlk-install.sh; rm -f /tmp/bitlk-install.sh' < /dev/tty
