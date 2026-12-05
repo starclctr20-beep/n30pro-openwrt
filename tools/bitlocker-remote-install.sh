@@ -123,6 +123,12 @@ done
 HOTPLUG
 chmod 755 /etc/hotplug.d/block/31-bitlk-remove
 
+# unlock drives that are already plugged in
+block info 2>/dev/null | grep 'TYPE="BitLocker"' | while IFS= read -r line; do
+  dev=${line%%:*}
+  ACTION=add DEVTYPE=partition DEVNAME="$dev" /etc/hotplug.d/block/30-bitlk 2>/dev/null || true
+done
+
 case "$ans" in
   y|Y)
     uci -q delete samba4.bitlk 2>/dev/null || true
