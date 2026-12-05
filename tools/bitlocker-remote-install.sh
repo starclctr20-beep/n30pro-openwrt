@@ -10,6 +10,16 @@ command -v cryptsetup >/dev/null 2>&1 || {
 }
 command -v block >/dev/null 2>&1 || { echo "ERROR: block-mount not installed" >&2; exit 1; }
 
+# openssl is only in openssl-util on OpenWrt
+if ! command -v openssl >/dev/null 2>&1; then
+  echo "Installing openssl-util for key encryption..."
+  apk update >/dev/null 2>&1 || true
+  apk add openssl-util >/dev/null 2>&1 || true
+fi
+if ! command -v openssl >/dev/null 2>&1; then
+  echo "WARNING: openssl unavailable, keys will be stored in PLAINTEXT." >&2
+fi
+
 BASE=/etc/bitlk
 mkdir -p "$BASE/keys" /etc/hotplug.d/block
 chmod 700 "$BASE" "$BASE/keys"
