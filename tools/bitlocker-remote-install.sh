@@ -172,9 +172,8 @@ for m in /dev/mapper/bitlk_*; do
   n=${m##*/}
   short=${n#bitlk_}
   short=$(printf '%s' "$short" | cut -c1-8)
-  for d in "/mnt/bitlk-$short" /mnt/bitlk; do
-    grep -q " $d " /proc/mounts && umount -l "$d" 2>/dev/null || true
-  done
+  grep -q "^$m /mnt/bitlk " /proc/mounts && umount -l /mnt/bitlk 2>/dev/null || true
+  grep -q "^$m /mnt/bitlk-$short " /proc/mounts && umount -l "/mnt/bitlk-$short" 2>/dev/null || true
   uci -q delete "samba4.bitlk_$short" 2>/dev/null || true
   cryptsetup close --deferred "$n" 2>/dev/null || cryptsetup close "$n" 2>/dev/null
 done
