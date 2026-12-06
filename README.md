@@ -4,7 +4,7 @@
 
 OpenWrt 官方到现在还没正式支持这台机器（PR #24316 一直挂着没合），网上能找到的固件要么版本旧，要么 USB、中文这些总缺一块。后来索性用 GitHub Actions 自己编，配置放在这里，别人想用直接 Fork 去跑就行，省得再踩一遍坑。
 
-编译源是 OpenWrt 官方 main，钉在 `60c7bca`（内核 6.18.66），再打上 N30 Pro 的设备补丁。镜像里塞了平时真正会用到的几样东西：USB 3.0、NTFS3、Samba、BitLocker 解锁，还有简体中文 LuCI。刷完当个轻量 NAS 用没什么问题。
+编译源是 OpenWrt 官方 main，钉在 `60c7bca`（内核 6.18.66），再打上 N30 Pro 的设备补丁。镜像里塞了平时真正会用到的几样东西：USB 3.0、NTFS3、Samba、BitLocker 解锁、OpenAppFilter 应用过滤，还有简体中文 LuCI。刷完当个轻量 NAS 用没什么问题。
 
 > 不是官方固件。刷机有风险，重要数据先备份，刷坏了别来找我（认真的）。
 
@@ -29,6 +29,7 @@ OpenWrt 官方到现在还没正式支持这台机器（PR #24316 一直挂着�
 - 自动挂载：`block-mount`
 - 共享：Samba4（也留了 ksmbd），LuCI 里能点
 - BitLocker：`cryptsetup` + `dm-zero`，能解 BitLocker 加密盘
+- 应用过滤：OpenAppFilter（OAF），按 App 做 DPI 识别和拦截，LuCI 里有独立菜单
 - LuCI 自带简体中文，不用再单独装语言包
 - `lsusb` 之类的调试工具也顺手放进去了
 
@@ -43,6 +44,8 @@ OpenWrt 官方到现在还没正式支持这台机器（PR #24316 一直挂着�
 
 公开仓库的 Actions 不花钱。产物保留 30 天，重要的话自己存一份。
 
+已经编好的固件放在 [Releases](https://github.com/starclctr20-beep/n30pro-openwrt/releases) 里；最新带应用过滤的是 `v2026.12.06-6.18.66-oaf`。
+
 ### 想加软件包
 
 改 `.github/workflows/build.yml` 里 `.config` 那段，比如加个 `CONFIG_PACKAGE_xxx=y`，提交就会重新编。
@@ -55,6 +58,8 @@ CONFIG_LUCI_LANG_zh_Hans=y
 ```
 
 第一行不开，设备选项根本不会出现；第二行是中文的总开关，单独写 `CONFIG_PACKAGE_luci-i18n-*-zh-cn` 没用，那些是 hidden 包。
+
+OAF 是第三方包，workflow 里单独把 `destan19/OpenAppFilter` clone 到 `openwrt/package/OpenAppFilter`，再用 `CONFIG_PACKAGE_luci-app-oaf` / `kmod-oaf` / `appfilter` 选进来；换版本就改 clone 那一步。
 
 ## 刷机
 
@@ -164,6 +169,20 @@ uci commit samba4
 ```
 
 单盘场景是实际验证过的：自动解锁、exFAT/FAT32 挂载、SMB 账号读写、拔插都正常。
+
+## 应用过滤（OpenAppFilter）
+
+固件内置了第三方 [OpenAppFilter](https://github.com/destan19/OpenAppFilter)（OAF）v7.0.2：内核模块 `kmod-oaf` 跟着 6.18.66 一起编，用户态包也进了镜像。入口在 LuCI → **服务 → 应用过滤**。
+
+- 按 App 做 DPI 识别（聊天、游戏、视频、购物等），不是按域名
+- 设备/用户列表、应用过滤、白名单、MAC 过滤、应用记录、仪表盘
+- 开机自动 `modprobe oaf` 并启动 `oafd` / `rule_manager`
+
+刚刷完设备列表是空的，等终端正常上网几分钟才会出现。
+
+如果发现识别不到或统计不准，去「应用过滤 → 高级设置」把硬件加速（HNAT / flow offload）关掉。MT7981 的硬件加速会绕过 DPI 钩子。
+
+> OAF 是第三方软件，不在 OpenWrt 官方源里。这个镜像是在编译时把 `destan19/OpenAppFilter` clone 到 `package/OpenAppFilter` 再选包，不是官方支持。单独装包时注意 `kmod-oaf` 必须和内核版本一致（6.18.66）。
 
 ## 踩过的坑
 
